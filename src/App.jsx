@@ -45,6 +45,11 @@ export default function App() {
   const [editEmpJoinDate, setEditEmpJoinDate] = useState('');
 
   const [showPaidModal, setShowPaidModal] = useState(false);
+  const [showCommonLeaveModal, setShowCommonLeaveModal] = useState(false);
+  const [commonLeaveEmployees, setCommonLeaveEmployees] = useState([]);
+  const [commonLeaveDate, setCommonLeaveDate] = useState(new Date().toISOString().split('T')[0]);
+  const [commonLeaveDays, setCommonLeaveDays] = useState(1);
+  const [commonLeaveReason, setCommonLeaveReason] = useState('Common Leave');
   const [paidDays, setPaidDays] = useState(1);
   const [paidReason, setPaidReason] = useState('');
   const [paidLeaveDate, setPaidLeaveDate] = useState(new Date().toISOString().split('T')[0]);
@@ -204,8 +209,8 @@ export default function App() {
   const handleAddEmployee = (e) => {
     e.preventDefault();
     if (!newEmpName.trim()) return;
-    if (employees.length >= 10) {
-      alert("Maximum limit of 10 employees reached.");
+    if (employees.length >= 20) {
+      alert("Maximum limit of 20 employees reached.");
       return;
     }
     const newEmp = {
@@ -284,6 +289,35 @@ export default function App() {
     setPaidDays(1);
     setPaidReason('');
     setPaidLeaveDate(new Date().toISOString().split('T')[0]);
+  };
+
+  const handleAddCommonLeave = (e) => {
+    e.preventDefault();
+    if (commonLeaveEmployees.length === 0) {
+      alert('Please select at least one employee.');
+      return;
+    }
+    const selectedSet = new Set(commonLeaveEmployees);
+    let addedCount = 0;
+    const updated = employees.map(emp => {
+      if (!selectedSet.has(emp.id)) return emp;
+      const existingLeaves = emp.paidLeavesTaken || [];
+      if (existingLeaves.some(leave => leave.date === commonLeaveDate)) return emp;
+      addedCount += 1;
+      return {
+        ...emp,
+        paidLeavesTaken: [...existingLeaves, {
+          id: Date.now() + Math.floor(Math.random() * 1000000),
+          days: Number(commonLeaveDays),
+          reason: commonLeaveReason.trim() || 'Common Leave',
+          date: commonLeaveDate
+        }]
+      };
+    });
+    saveToDatabase(updated);
+    alert(`Common leave added for ${addedCount} employee(s).${commonLeaveEmployees.length > addedCount ? ' Existing records for the same date were skipped.' : ''}`);
+    setShowCommonLeaveModal(false);
+    setCommonLeaveEmployees([]);
   };
 
   const openEditPaidModal = (leave) => {
@@ -465,13 +499,20 @@ export default function App() {
         </div>
 
         <button
+          onClick={() => { setCommonLeaveEmployees([]); setShowCommonLeaveModal(true); }}
+          className="bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold px-4 py-2.5 rounded-xl text-sm transition shadow-lg shadow-cyan-600/20"
+        >
+          Common Leave
+        </button>
+
+        <button
           onClick={() => setShowAddModal(true)}
-          disabled={employees.length >= 10}
+          disabled={employees.length >= 20}
           className="bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-400 hover:to-amber-500 text-slate-950 font-bold px-5 py-2.5 rounded-xl text-sm transition shadow-lg shadow-orange-500/25 flex items-center gap-2.5 disabled:opacity-50"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4"/></svg>
           <span>Add New Employee</span>
-          <span className="bg-slate-950/25 px-2 py-0.5 rounded text-xs font-mono font-bold">{employees.length}/10</span>
+          <span className="bg-slate-950/25 px-2 py-0.5 rounded text-xs font-mono font-bold">{employees.length}/20</span>
         </button>
       </header>
 
@@ -486,7 +527,7 @@ export default function App() {
                 Directory
               </h2>
               <span className="text-xs text-slate-400 font-mono font-semibold bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-800">
-                {employees.length} / 10
+                {employees.length} / 20
               </span>
             </div>
 
@@ -875,6 +916,48 @@ export default function App() {
                 >
                   Save Changes
                 </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Common Leave Modal */}
+      {showCommonLeaveModal && (
+        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-50">
+          <div className="bg-[#07162C] border border-slate-700/80 rounded-2xl max-w-xl w-full p-8 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <h3 className="text-lg font-bold text-white mb-2">Record Common Leave</h3>
+            <p className="text-xs text-slate-400 mb-5">Select all employees who took leave on the same date. One leave record will be added to each selected employee.</p>
+            <form onSubmit={handleAddCommonLeave} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-cyan-400 uppercase tracking-wider mb-2">Leave Date</label>
+                <input type="date" required value={commonLeaveDate} onChange={e => setCommonLeaveDate(e.target.value)} className="w-full bg-[#040D1A] border border-slate-700 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-cyan-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-cyan-400 uppercase tracking-wider mb-2">Number of Days per Employee</label>
+                <input type="number" min="0.5" step="0.5" required value={commonLeaveDays} onChange={e => setCommonLeaveDays(e.target.value)} className="w-full bg-[#040D1A] border border-slate-700 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-cyan-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-cyan-400 uppercase tracking-wider mb-2">Reason / Notes</label>
+                <input type="text" value={commonLeaveReason} onChange={e => setCommonLeaveReason(e.target.value)} className="w-full bg-[#040D1A] border border-slate-700 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-cyan-500" />
+              </div>
+              <div className="border border-slate-700 rounded-xl p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <label className="text-xs font-bold text-cyan-400 uppercase tracking-wider">Select Employees ({commonLeaveEmployees.length})</label>
+                  <button type="button" onClick={() => setCommonLeaveEmployees(commonLeaveEmployees.length === employees.length ? [] : employees.map(emp => emp.id))} className="text-xs text-cyan-300 hover:text-cyan-200">{commonLeaveEmployees.length === employees.length ? 'Clear all' : 'Select all'}</button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto">
+                  {employees.map(emp => (
+                    <label key={emp.id} className="flex items-center gap-3 bg-[#040D1A] rounded-lg p-3 text-sm text-slate-200 cursor-pointer">
+                      <input type="checkbox" checked={commonLeaveEmployees.includes(emp.id)} onChange={e => setCommonLeaveEmployees(prev => e.target.checked ? [...prev, emp.id] : prev.filter(id => id !== emp.id))} className="accent-cyan-500" />
+                      <span>{emp.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button type="button" onClick={() => setShowCommonLeaveModal(false)} className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-3 rounded-xl font-bold text-sm border border-slate-700">Cancel</button>
+                <button type="submit" disabled={commonLeaveEmployees.length === 0} className="flex-1 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-slate-950 font-bold py-3 rounded-xl text-sm">Add Common Leave</button>
               </div>
             </form>
           </div>
